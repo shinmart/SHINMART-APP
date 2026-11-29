@@ -69,6 +69,7 @@ LESSONS.md       # уроки из багов
 node tests/ops.test.js     # серверная логика на модели таблицы
 node tests/mirror.test.js  # построение строк зеркала
 node tests/prodaji-blocks.test.js  # блоки дней старого листа ПРОДАЖИ
+node tests/day-stats-reserve.test.js  # итоги дня из листа и резерв по предоплате
 ```
 
 Интерфейс — открыть `Index.html` в браузере с подставленным

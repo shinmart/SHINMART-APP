@@ -2,7 +2,7 @@
 <html lang="ru">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#ffffff">
 <title>ШИНМАРТ · Остатки</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -167,7 +167,7 @@ details.more2[open] summary::after{content:" ▴"}
 .inrow .df{width:44px;text-align:center;font-weight:700;font-size:14px}
 .inrow .df.p{color:var(--green)} .inrow .df.m{color:var(--red)}
 .undo.sure{color:var(--red);font-weight:600}
-.sum3{display:flex;gap:20px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sum3{display:flex;flex-wrap:wrap;gap:10px 20px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .sum3 div{font-size:12.5px;color:var(--ink2)}.sum3 b{display:block;font-size:20px;font-weight:700;color:var(--ink)}
 .sum3 .m b{color:var(--green)}
 .dayrow{display:flex;gap:10px;align-items:center;padding:8px 16px 4px}
@@ -320,6 +320,13 @@ body:has(.dlg) .toast,body:has(#sheet:not(.hidden)) .toast{opacity:0;visibility:
 .op.dk.rent{box-shadow:inset 4px 0 0 #00c853}.op.dk.pre{box-shadow:inset 4px 0 0 #ffd600}.op.dk.exp{box-shadow:inset 4px 0 0 var(--red)}
 span.fsz,span.fnm{display:inline!important;font-size:inherit!important;color:inherit!important;margin:0!important;padding:0!important;background:none!important;line-height:inherit!important}
 span.fsz{font-weight:700!important}span.fnm{font-weight:400!important}
+/* длинное название переносится на новую строку и не налезает на цену (в .sug был nowrap) */
+span.fsz,span.fnm{white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}
+.sug button>em,.row .r{flex:none}
+/* телефон: экран не увеличивается и не уезжает вбок */
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;overflow-x:hidden}
+body{max-width:100%;overflow-x:clip;touch-action:manipulation}
+@media(max-width:700px){input,select,textarea{font-size:16px!important}}
 .ctot{display:flex;justify-content:space-between;align-items:baseline;font-size:14px;color:var(--ink2);margin:0 0 12px}.ctot b{font-size:20px;color:var(--ink)}
 @media (min-width:1000px){body.hascart .toast{bottom:84px}.cartbar{left:calc(var(--side) + 24px);right:24px;bottom:20px}}
 @media (min-width:1000px){
@@ -633,7 +640,7 @@ function ask(text,okLabel){
 
 /* ---------- загрузка ---------- */
 function applyData(r){
-  if(r.items){ S.items=r.items; S.meta=r.meta||{}; }
+  if(r.items){ S.items=r.items; S.meta=r.meta||{}; S.res=r.res||{}; }
   if(r.sales){
     // продажи, которые ещё пишутся (нет номера строки), не теряем при свежем ответе сервера
     var keep=(S.sales&&S.sales.date===r.sales.date&&S.sales.rows||[]).filter(function(x){ return x.pend&&!x.row; });
@@ -654,7 +661,7 @@ function recalcSales(s){
     if(r.y==='СПИСАНИЕ'||r.y==='НЕДОСТАЧА'){ m+=(r.m||0); return; }
     q+=r.q; sum+=r.q*r.pr; m+=(r.m||0);
   });
-  s.qty=q; s.sum=sum; s.margin=m;
+  s.qty=q; s.sum=sum; s.margin=m; s.st=null;   // после своих правок считаем сами, пока сервер не пришлёт цифры из листа
   s.expSum=(s.exp||[]).filter(function(x){ return (x.k||'exp')==='exp'; }).reduce(function(t,x){ return t+x.sum; },0);
 }
 function itemOf(sz,nm){
@@ -1101,11 +1108,21 @@ function opHtml(r,flat){
   return '<div class="op'+(flat?'':' sub')+'"><div class="l"><b>'+head+'</b>'+(flat?'<div class="n">'+fm(r.q)+' шт × '+fm(r.pr)+' ₸'+tag+'</div>':'')+meta+
     (r.cm?'<div class="cm">💬 '+esc(r.cm)+'</div>':'')+(btns?'<div class="btns">'+btns+'</div>':'')+'</div>'+right+'</div>';
 }
+function pct2(x){ return (Math.round(x*100)/100).toString().replace('.',',')+'%'; }
+function dayStatsHtml(s){   // как в итоговых строках дня старого листа
+  var st=s.st;
+  if(!st){
+    var cost=s.sum-s.margin;
+    st={turn:s.sum>0?s.margin/s.sum*100:null, cost:cost>0?s.margin/cost*100:null, unit:s.qty>0?s.margin/s.qty:null};
+  }
+  function it(l,v,f){ return v==null?'':'<div class="m secret">'+l+'<b>'+f(v)+'</b></div>'; }
+  return it('к обороту',st.turn,pct2)+it('к себестоимости',st.cost,pct2)+it('маржа на 1 шт',st.unit,function(v){ return money(Math.round(v)); });
+}
 function renderSales(){
   if(stripDay!==S.salesDay){ stripDay=S.salesDay; renderStrip(); }
   var s=S.sales, el=$('salesBody');
   if(!s||s.date!==S.salesDay){ el.innerHTML='<div class="empty">Загружаю…</div>'; return; }
-  var h='<div class="sum3"><div>штук<b>'+fm(s.qty)+'</b></div><div>выручка<b>'+money(s.sum)+'</b></div><div class="m secret">маржа<b>'+money(s.margin)+'</b></div></div>';
+  var h='<div class="sum3"><div>штук<b>'+fm(s.qty)+'</b></div><div>выручка<b>'+money(s.sum)+'</b></div><div class="m secret">маржа<b>'+money(s.margin)+'</b></div>'+dayStatsHtml(s)+'</div>';
   var q=(S.salesQ||'').trim().toLowerCase();
   var rows=(s.rows||[]).filter(function(r){ return !q||saleTextOf(r).indexOf(q)>=0; });
   var exps=(s.exp||[]).filter(function(x){ return !q||(x.text+' '+x.sum).toLowerCase().indexOf(q)>=0; });
@@ -1135,7 +1152,7 @@ function renderSales(){
     var list=exps.filter(function(x){ return (x.k||'exp')===g[0]; }); if(!list.length) return;
     h+='<div class="h2'+g[2]+'">'+g[1]+' · '+money(list.reduce(function(t,x){ return t+x.sum; },0))+'</div>';
     list.forEach(function(x){
-      h+='<div class="op dk '+g[0]+g[2]+'"><div class="l"><b>'+esc(x.text)+'</b>'+(x.t?'<div class="m"><span class="tm">'+esc(x.t)+'</span></div>':'')+(x.pend?'<div class="m">записываю…</div>':'<div class="btns"><button class="undo" data-act="uexp" data-row="'+x.row+'">Отменить</button></div>')+'</div><div class="r">'+(g[0]==='exp'?'−':'+')+money(x.sum)+'</div></div>';
+      h+='<div class="op dk '+g[0]+g[2]+'"><div class="l"><b>'+esc(x.text)+'</b>'+(x.t?'<div class="m"><span class="tm">'+esc(x.t)+'</span></div>':'')+(x.pend?'<div class="m">записываю…</div>':'<div class="btns">'+((S.res&&S.res[x.row])?'<button class="undo" data-act="relpre" data-row="'+x.row+'">Забрал</button>':'')+'<button class="undo" data-act="uexp" data-row="'+x.row+'">Отменить</button></div>')+'</div><div class="r">'+(g[0]==='exp'?'−':'+')+money(x.sum)+'</div></div>';
     });
   });
   el.innerHTML=h;
@@ -1165,6 +1182,13 @@ $('salesBody').addEventListener('click',function(e){
     return;
   }
   if(!b.classList.contains('sure')){ b.classList.add('sure'); b.textContent='Точно отменить?'; setTimeout(function(){ if(b.parentNode){ b.classList.remove('sure'); b.textContent='Отменить'; } },4000); return; }
+  if(act==='relpre'){
+    var rs0=S.res&&S.res[row]; if(!rs0) return;
+    var rit0=findItem(rs0.k); if(rit0) rit0.o+=rs0.q; delete S.res[row]; renderSales(); renderList();
+    run('appReleaseReserve',{reqId:rid(),row:row}).then(function(r){ applyData(r); saveCache(); renderList(); renderSales(); if(rit0){ S.lastQty=rs0.q; openSale(rit0.k); } })
+      .catch(function(er){ if(rit0) rit0.o-=rs0.q; S.res[row]=rs0; renderSales(); renderList(); toast('Не снялось',er.message,{err:true}); });
+    return;
+  }
   if(act==='uexp'){
     var sd=S.sales, ex=null; sd.exp=(sd.exp||[]).filter(function(x){ if(x.row===row){ ex=x; return false; } return true; }); recalcSales(sd); renderSales();
     run('appUndoDayExpense',{reqId:rid(),row:row,date:sd.date}).then(function(r){ applyData(r); saveCache(); renderSales(); toast('Расход отменён'); })
@@ -1220,14 +1244,17 @@ function expenseDialog(kind){
   };
 }
 // особая строка дня (расход / аренда / предоплата): сразу на экране, сервер в фоне
-function addDayRow(kind,t,sm){
+function addDayRow(kind,t,sm,rs){
   {
+    var rit=(kind==='pre'&&rs&&rs.it)?rs.it:null;
+    if(rit) rit.o=Math.max(0,rit.o-rs.q);
     var sd=S.sales, pe={row:0,text:t,sum:sm,k:kind,t:nowHM(),pend:1}, nm={exp:'Расход',rent:'Аренда',pre:'Предоплата'}[kind], sg=kind==='exp'?' −':' +';
     if(sd){ sd.exp=(sd.exp||[]).concat([pe]); recalcSales(sd); }
     renderSales(); toast('Записываю: '+nm.toLowerCase(),t+sg+fm(sm)+' ₸',{ms:60000});
-    run('appAddDayExpense',{reqId:rid(),kind:kind,text:t,sum:sm,date:S.salesDay}).then(function(x){
+    run('appAddDayExpense',{reqId:rid(),kind:kind,text:t,sum:sm,date:S.salesDay,key:rit?rit.k:'',rq:rit?rs.q:0}).then(function(x){
       applyData(x); saveCache(); renderSales(); toast({exp:'Расход записан',rent:'Аренда записана',pre:'Предоплата записана'}[kind],t+sg+fm(sm)+' ₸');
-    }).catch(function(er){ if(sd){ sd.exp=sd.exp.filter(function(x){ return x!==pe; }); recalcSales(sd); renderSales(); } toast('Не записано',er.message,{err:true}); });
+      if(rit) renderList();
+    }).catch(function(er){ if(rit) rit.o+=rs.q; if(sd){ sd.exp=sd.exp.filter(function(x){ return x!==pe; }); recalcSales(sd); renderSales(); } if(rit) renderList(); toast('Не записано',er.message,{err:true}); });
   }
 }
 // предоплата / задаток: позиция + сколько штук + договорная цена + сколько внесли + клиент. Склад не трогает.
@@ -1238,7 +1265,7 @@ function prepayDialog(it0,q0,p0){
     if(it) return '<div class="cli"><div class="l"><b>'+fullN(it.s,it.n)+'</b><small>на складе '+fm(it.o)+' шт</small></div><button class="cx" id="pX" aria-label="Другая позиция">×</button></div>';
     return '<input class="inp" id="pQ" placeholder="Позиция: размер или название" autocomplete="off"><div class="sug" id="pSug" style="max-height:240px;overflow:auto"></div>';
   }
-  d.innerHTML='<div class="box"><p><b>Предоплата за '+ddmm(S.salesDay)+'</b><br><span style="font-weight:400;color:var(--ink2)">Жёлтой строкой, сумма в плюс, без маржи. Склад не меняется.</span></p>'+
+  d.innerHTML='<div class="box"><p><b>Предоплата за '+ddmm(S.salesDay)+'</b><br><span style="font-weight:400;color:var(--ink2)">Жёлтой строкой, сумма в плюс, без маржи. Позиция уйдёт из остатка, пока клиент не заберёт.</span></p>'+
     '<div id="pPos">'+posHtml()+'</div>'+
     '<div class="cin" style="margin:10px 0"><input class="inp" id="pN" inputmode="numeric" value="'+(q0||4)+'"> шт по <input class="inp" id="pP" inputmode="numeric" style="width:110px" value="'+(p0?Math.round(p0):'')+'" placeholder="цена"> ₸</div>'+
     '<div class="lbl">Внесли, ₸</div><input class="inp" id="pS" inputmode="numeric" placeholder="20000" style="margin-bottom:10px">'+
@@ -1257,7 +1284,7 @@ function prepayDialog(it0,q0,p0){
       if(!it){ toast('Выберите позицию','',{err:true}); return; }
       if(!(sm>0)){ toast('Сколько внесли?','Сумма больше нуля',{err:true}); return; }
       var t='предоплата '+fm(sm)+'. '+(c?c+'. ':'')+it.s+' '+it.n+' — '+(n>0?n:'?')+' шт'+(pr>0?' по '+fm(pr)+' (всего '+fm(pr*(n||0))+')':'');
-      document.body.removeChild(d); addDayRow('pre',t,sm);
+      document.body.removeChild(d); addDayRow('pre',t,sm,n>0?{it:it,q:n}:null);
     }
   });
 }
@@ -1882,6 +1909,7 @@ try{
 renderAll();
 load(false);
 })();
+document.addEventListener('gesturestart',function(e){ e.preventDefault(); });   // iOS: без щипка-зума
 </script>
 </body>
 </html>

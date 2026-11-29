@@ -634,6 +634,9 @@ function appEditSale(p) {
 //   exp  расход:      красная заливка, белый текст, СУММА и МАРЖА минусом («АСЫЛДЫН работа −10 000»)
 //   rent аренда:      зелёная заливка, СУММА плюсом, без себестоимости и маржи («Бакыт ага аренда 10 000»)
 //   pre  предоплата:  жёлтая заливка, СУММА плюсом, без маржи; в тексте позиция и клиент («… Серик ага задаток 20 000»)
+// В прайсе «ЗА НАЛ» уже заложено 900 ₸ на скидку клиенту; приложение показывает цену без них
+const APP_CASH_RESERVE = 900;
+
 const APP_DAY_KINDS = {
   exp: { bg: '#ea3323', fc: '#ffffff', bold: true, owner: true },
   rent: { bg: '#00ff00', fc: '#000000', bold: false, owner: true },
@@ -672,7 +675,25 @@ function appAddDayExpense(p) {
     try { ps.getRange(r, 1, 1, lastCol).setBackground(K.bg).setFontColor(K.fc).setFontWeight(K.bold ? 'bold' : 'normal'); } catch (e) { console.error(e); }
     appLog_(email, 'РАСХОД', SHEETS.PRODAJI, r, text, kind, sum, [text, sum, kind, dateStr].join('|'));
     try { PropertiesService.getScriptProperties().setProperty('needsRebuild', 'true'); } catch (e) { console.error(e); }
-    return Object.assign({ ok: true, row: r }, appTodayPack_(dateStr));
+    let reserved = false;
+    const rq = Math.round(appNum_(p.rq));
+    if (kind === 'pre' && p.key && rq > 0) {   // позиция предоплаты уходит из доступного остатка
+      try { const m = appReserves_(); m[r] = { k: String(p.key), q: rq, d: dateStr }; appReservesSave_(m); reserved = true; } catch (e) { console.error(e); }
+    }
+    return Object.assign({ ok: true, row: r }, reserved ? appGetIndex_(false) : {}, appTodayPack_(dateStr));
+  });
+}
+
+// Клиент забрал предоплаченную позицию: снимаем резерв, дальше обычная продажа
+function appReleaseReserve(p) {
+  return appGuard_(p, true, email => {
+    const row = Math.round(appNum_(p.row));
+    const m = appReserves_();
+    if (!m[row]) throw new Error('Резерв уже снят.');
+    delete m[row];
+    appReservesSave_(m);
+    appLog_(email, 'РЕЗЕРВ СНЯТ', SHEETS.PRODAJI, row, '', '', '', '');
+    return Object.assign({ ok: true }, appGetIndex_(false));
   });
 }
 
@@ -712,7 +733,9 @@ function appUndoDayExpense(p) {
     appLogMarkUndone_(rec.logRow);
     appLog_(email, 'ОТМЕНА РАСХОДА', SHEETS.PRODAJI, row, text, '', '', rec.sig);
     try { PropertiesService.getScriptProperties().setProperty('needsRebuild', 'true'); } catch (e) { console.error(e); }
-    return Object.assign({ ok: true }, appTodayPack_(p.date || appToday_()));
+    let freed = false;
+    try { const m = appReserves_(); if (m[row]) { delete m[row]; appReservesSave_(m); freed = true; } } catch (e) { console.error(e); }
+    return Object.assign({ ok: true }, freed ? appGetIndex_(false) : {}, appTodayPack_(p.date || appToday_()));
   });
 }
 
@@ -970,6 +993,13 @@ function appParseSales_(v, base, tz, ph, priceCol, px, out) {
     const r = v[i];
     const a = r[ph.size - 1];
     if (a instanceof Date) { curMs = a.getTime(); curStr = appDay_(a, tz); continue; }
+    if (typeof a === 'string' && a) {   // итоговые строки дня: значение стоит в колонке ЦЕНА
+      const lb = a.trim().toLowerCase();
+      const sk = lb.indexOf('процентное соотношение дня к обороту') === 0 ? 'turn'
+        : lb.indexOf('процентное соотношение дня к себестоимости') === 0 ? 'cost'
+        : lb.indexOf('маржа на 1 шт') === 0 ? 'unit' : '';
+      if (sk) { out.stats = out.stats || {}; (out.stats[curStr] = out.stats[curStr] || {})[sk] = r[priceCol - 1]; continue; }
+    }
     const size = String(a || '').trim(), name = String(r[ph.brand - 1] || '').trim();
     const qty = appNum_(r[ph.qty - 1]);
     if (!size || !name || qty <= 0) continue;
@@ -995,7 +1025,31 @@ function appParseSales_(v, base, tz, ph, priceCol, px, out) {
 // ===== ИНДЕКС (кэш) =====
 
 let APP_IDX_FRESH_ = false;
+// ===== РЕЗЕРВ ПО ПРЕДОПЛАТЕ =====
+// Предоплата в таблице — жёлтая строка, лист ОСТАТКИ от неё не меняется (старые скрипты работают как раньше).
+// Приложение держит резерв отдельно (свойства скрипта) и вычитает его из доступного остатка при выдаче позиций.
+function appReserves_() {
+  try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('appReserves') || '{}') || {}; } catch (e) { return {}; }
+}
+function appReservesSave_(m) {
+  PropertiesService.getScriptProperties().setProperty('appReserves', JSON.stringify(m));
+}
+function appApplyReserve_(data) {
+  const m = appReserves_(), sum = {};
+  Object.keys(m).forEach(r => { const x = m[r]; sum[x.k] = (sum[x.k] || 0) + x.q; });
+  if (!Object.keys(sum).length) return Object.assign({}, data, { res: {} });
+  const items = (data.items || []).map(it => {
+    const q = sum[it.k];
+    return q ? Object.assign({}, it, { o: Math.max(0, it.o - q), rs: q }) : it;
+  });
+  return Object.assign({}, data, { items: items, res: m });
+}
+
 function appGetIndex_(force) {
+  return appApplyReserve_(appGetIndexRaw_(force));
+}
+
+function appGetIndexRaw_(force) {
   const cache = CacheService.getScriptCache();
   if (!force) {
     const metaRaw = cache.get('APPIDX_meta');
@@ -1071,6 +1125,7 @@ function appBuildIndex_() {
     }
     it.c = appNum_(row[zh.costFull - 1]);
     it.pr = appNum_(row[zh.cashPrice - 1]);
+    if (it.pr > APP_CASH_RESERVE) it.pr -= APP_CASH_RESERVE;   // 900 ₸ в цене нал заложены под скидку клиенту: в продаже их не показываем
     if (zh.kaspi) it.ka = appNum_(row[zh.kaspi - 1]);
     if (zx.qr) it.qr = appNum_(row[zx.qr - 1]);
     const tip = String(row[zh.tip - 1] || '').trim();
@@ -1173,6 +1228,13 @@ function appSalesOfDay_(day, tz) {
     if (appIsWo_(s.pay)) { out.margin += s.margin; return; }
     out.qty += s.qty; out.sum += s.price * s.qty; out.cost += s.cost; out.margin += s.margin;
   });
+  try {
+    const sv = sales.stats && sales.stats[day];
+    if (sv) {
+      const nv = (v, pct) => { if (v === '' || v == null) return null; const x = Number(v); return isFinite(x) ? (pct && Math.abs(x) < 3 ? x * 100 : x) : null; };
+      out.st = { turn: nv(sv.turn, true), cost: nv(sv.cost, true), unit: nv(sv.unit, false) };
+    }
+  } catch (e) { console.error(e); }
   try { out.exp = appDayExpenses_(ps, day); out.expSum = out.exp.filter(x => x.k === 'exp').reduce((t, x) => t + x.sum, 0); } catch (e) { out.exp = []; out.expSum = 0; console.error(e); }
   try {
     if (appHasReturns_()) appReturns_(day, day, tz).forEach(x => {

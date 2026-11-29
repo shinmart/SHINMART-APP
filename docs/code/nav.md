@@ -9,6 +9,8 @@
 |--------|---------|-------|
 | Как работает сценарий | `docs/business/<тема>.md` | `docs/api/SPEC_APP.md` |
 | Новый или изменённый метод | `docs/api/SPEC_APP.md` | функция `app…` в `WebApp.gs` / `Ops.gs` |
+| Предоплата, резерв позиции, «Забрал» | `WebApp.gs` § `appReserves_`, `appApplyReserve_`, `appReleaseReserve`, `appAddDayExpense` | `Index.html` § `prepayDialog`, `act==='relpre'` |
+| Показатели дня (% к обороту и др.) | `WebApp.gs` § `appParseSales_` (stats), `appSalesOfDay_` (st) | `Index.html` § `dayStatsHtml` |
 | Продажа, отмена, FIFO | `WebApp.gs` § `appFastSale_`, `appFinishSale`, `appSaleCore_` | `Code.gs` § `recalcFifoForKeys` |
 | Приход (закупка), возврат, списание, инвентаризация | `WebApp.gs` § `appPurchaseCore_`, `appAddReturn`, `appApplyInventory` | — |
 | Итоги, ABC | `WebApp.gs` § `appStats`, `appAbc` | `appReadSales_` |
