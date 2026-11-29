@@ -660,40 +660,89 @@ function appAddDayExpense(p) {
     const ph = resolveCols(map, PRODAJI_HEADERS, SHEETS.PRODAJI, ['size', 'brand', 'qty']);
     const px = appCols_(map, APP_PH_EXTRA);
     if (!px.sum || !px.sebes || !px.marja) throw new Error('На листе ПРОДАЖИ не найдены колонки СУММА, СЕБЕС, МАРЖА.');
-    const r = appPlaceSaleRow_(ps, tz, dateStr, 1);
-    ps.getRange(r, ph.brand).setValue(text);
+    const rq = Math.round(appNum_(p.rq));
+    const pk = String(p.key || '').split('|||');
+    const withItem = kind === 'pre' && rq > 0 && pk.length === 2 && normKeyText(pk[0]) && normKeyText(pk[1]);
+    const r = appPlaceSaleRow_(ps, tz, dateStr, withItem ? 2 : 1);
+    if (withItem) {   // позиция уходит из остатка и в таблице
+      ps.getRange(r, ph.size).setValue(normKeyText(pk[0]));
+      ps.getRange(r, ph.brand).setValue(normKeyText(pk[1]));
+      ps.getRange(r, ph.qty).setValue(rq);
+      ps.getRange(r + 1, ph.brand).setValue(APP_CM + text);
+    } else {
+      ps.getRange(r, ph.brand).setValue(text);
+    }
     if (kind === 'exp') {
       ps.getRange(r, px.sum).setValue(-sum);
       ps.getRange(r, px.sebes).setValue(0);
       ps.getRange(r, px.marja).setValue(-sum);
     } else {
       ps.getRange(r, px.sum).setValue(sum);
-      ps.getRange(r, px.sebes).clearContent();
+      if (!withItem) ps.getRange(r, px.sebes).clearContent();
       ps.getRange(r, px.marja).clearContent();
     }
     const lastCol = Math.max(px.marja, px.sum, px.sebes, ph.qty);
     try { ps.getRange(r, 1, 1, lastCol).setBackground(K.bg).setFontColor(K.fc).setFontWeight(K.bold ? 'bold' : 'normal'); } catch (e) { console.error(e); }
     appLog_(email, 'РАСХОД', SHEETS.PRODAJI, r, text, kind, sum, [text, sum, kind, dateStr].join('|'));
     try { PropertiesService.getScriptProperties().setProperty('needsRebuild', 'true'); } catch (e) { console.error(e); }
-    let reserved = false;
-    const rq = Math.round(appNum_(p.rq));
-    if (kind === 'pre' && p.key && rq > 0) {   // позиция предоплаты уходит из доступного остатка
-      try { const m = appReserves_(); m[r] = { k: String(p.key), q: rq, d: dateStr }; appReservesSave_(m); reserved = true; } catch (e) { console.error(e); }
+    if (withItem) {
+      const key = normKeyText(pk[0]) + '|||' + normKeyText(pk[1]);
+      try { const m = appReserves_(); m[r] = { k: String(p.key), q: rq, d: dateStr, sh: 1 }; appReservesSave_(m); } catch (e) { console.error(e); }
+      try { recalcFifoForKeys([key]); SpreadsheetApp.flush(); } catch (e) { console.error(e); }
     }
-    return Object.assign({ ok: true, row: r }, reserved ? appGetIndex_(false) : {}, appTodayPack_(dateStr));
+    return Object.assign({ ok: true, row: r }, withItem ? appGetIndex_(true) : {}, appTodayPack_(dateStr));
   });
 }
 
-// Клиент забрал предоплаченную позицию: снимаем резерв, дальше обычная продажа
+// Убрать из листа строку предоплаты с позицией (размер, название, штуки, строка 💬 ниже), формулы вернуть, пересчитать FIFO
+function appClearPreRow_(ps, ph, px, row, key) {
+  const sz = String(ps.getRange(row, ph.size).getValue()).trim(), nm = String(ps.getRange(row, ph.brand).getValue()).trim();
+  const kk = String(key).split('|||');
+  if (normKeyText(sz) !== normKeyText(kk[0]) || normKeyText(nm) !== normKeyText(kk[1])) throw new Error('Строка в таблице изменилась. Удалите её вручную.');
+  let fmt = 0;
+  for (let r = row - 1; r >= DATA_START_ROW && r > row - 40; r--) {
+    if (!(ps.getRange(r, ph.qty).getValue() > 0)) continue;
+    let bg = '#ffffff';
+    try { bg = String(ps.getRange(r, 1).getBackground()).toLowerCase(); } catch (e) { /* ок */ }
+    if (bg === '#ffffff') { fmt = r; break; }
+  }
+  ps.getRange(row, ph.size).clearContent(); ps.getRange(row, ph.brand).clearContent(); ps.getRange(row, ph.qty).clearContent();
+  if (px.sum && px.sebes && px.marja && fmt) {
+    ['sum', 'sebes', 'marja'].forEach(k => {
+      const f = ps.getRange(fmt, px[k]).getFormula();
+      if (f) ps.getRange(row, px[k]).setFormulaR1C1(ps.getRange(fmt, px[k]).getFormulaR1C1());
+      else ps.getRange(row, px[k]).clearContent();
+    });
+    appCopyFormat_(ps, fmt, row);
+  }
+  try {
+    const nb = String(ps.getRange(row + 1, ph.brand).getValue());
+    if (String(ps.getRange(row + 1, ph.size).getValue()).trim() === '' && nb.indexOf(APP_CM) === 0) ps.getRange(row + 1, ph.brand).clearContent();
+  } catch (e) { console.error(e); }
+  recalcFifoForKeys([sz + '|||' + nm]);
+  SpreadsheetApp.flush();
+}
+
+// Клиент забрал предоплаченную позицию: строка предоплаты уходит из листа (остаток возвращается), дальше обычная продажа на полную сумму
 function appReleaseReserve(p) {
   return appGuard_(p, true, email => {
+    const ss = getSS_();
+    const ps = ss.getSheetByName(SHEETS.PRODAJI);
+    const map = getHeaderMap(ps);
+    const ph = resolveCols(map, PRODAJI_HEADERS, SHEETS.PRODAJI, ['size', 'brand', 'qty']);
+    const px = appCols_(map, APP_PH_EXTRA);
     const row = Math.round(appNum_(p.row));
     const m = appReserves_();
-    if (!m[row]) throw new Error('Резерв уже снят.');
+    const x = m[row];
+    if (!x) throw new Error('Резерв уже снят.');
+    if (x.sh) appClearPreRow_(ps, ph, px, row, x.k);
+    const rec = appLogFind_(SHEETS.PRODAJI, row);
+    if (rec) appLogMarkUndone_(rec.logRow);
     delete m[row];
     appReservesSave_(m);
-    appLog_(email, 'РЕЗЕРВ СНЯТ', SHEETS.PRODAJI, row, '', '', '', '');
-    return Object.assign({ ok: true }, appGetIndex_(false));
+    appLog_(email, 'РЕЗЕРВ СНЯТ', SHEETS.PRODAJI, row, x.k, x.q, '', '');
+    try { PropertiesService.getScriptProperties().setProperty('needsRebuild', 'true'); } catch (e) { console.error(e); }
+    return Object.assign({ ok: true }, appGetIndex_(true), appTodayPack_(p.date || x.d || appToday_()));
   });
 }
 
@@ -707,6 +756,15 @@ function appUndoDayExpense(p) {
     const row = Math.round(appNum_(p.row));
     const rec = appLogFind_(SHEETS.PRODAJI, row);
     if (!rec) throw new Error('Этот расход записали не через приложение. Удалите строку в таблице вручную.');
+    const resX = appReserves_()[row];
+    if (resX && resX.sh) {   // предоплата с позицией: строка с размером и штуками, текст лежит в строке 💬 ниже
+      appClearPreRow_(ps, ph, px, row, resX.k);
+      appLogMarkUndone_(rec.logRow);
+      appLog_(email, 'ОТМЕНА РАСХОДА', SHEETS.PRODAJI, row, resX.k, '', '', rec.sig);
+      try { PropertiesService.getScriptProperties().setProperty('needsRebuild', 'true'); } catch (e) { console.error(e); }
+      const m0 = appReserves_(); delete m0[row]; appReservesSave_(m0);
+      return Object.assign({ ok: true }, appGetIndex_(true), appTodayPack_(p.date || appToday_()));
+    }
     const text = String(ps.getRange(row, ph.brand).getValue());
     if (rec.sig.indexOf(text + '|') !== 0) throw new Error('Строка в таблице изменилась. Удалите её вручную.');
     const sp = rec.sig.split('|');
@@ -1026,8 +1084,9 @@ function appParseSales_(v, base, tz, ph, priceCol, px, out) {
 
 let APP_IDX_FRESH_ = false;
 // ===== РЕЗЕРВ ПО ПРЕДОПЛАТЕ =====
-// Предоплата в таблице — жёлтая строка, лист ОСТАТКИ от неё не меняется (старые скрипты работают как раньше).
-// Приложение держит резерв отдельно (свойства скрипта) и вычитает его из доступного остатка при выдаче позиций.
+// Предоплата с позицией = жёлтая строка в ПРОДАЖИ с размером, названием и штуками (старый FIFO считает её как продажу и
+// уменьшает остаток), цена пустая — маржа строки пустая, СУММА = задаток; под ней строка 💬 с клиентом.
+// Свойства скрипта помнят, какие строки — предоплаты: {строка: {k, q, d, sh:1}}, чтобы показать «Забрал» и не считать их продажами дня.
 function appReserves_() {
   try { return JSON.parse(PropertiesService.getScriptProperties().getProperty('appReserves') || '{}') || {}; } catch (e) { return {}; }
 }
@@ -1035,14 +1094,8 @@ function appReservesSave_(m) {
   PropertiesService.getScriptProperties().setProperty('appReserves', JSON.stringify(m));
 }
 function appApplyReserve_(data) {
-  const m = appReserves_(), sum = {};
-  Object.keys(m).forEach(r => { const x = m[r]; sum[x.k] = (sum[x.k] || 0) + x.q; });
-  if (!Object.keys(sum).length) return Object.assign({}, data, { res: {} });
-  const items = (data.items || []).map(it => {
-    const q = sum[it.k];
-    return q ? Object.assign({}, it, { o: Math.max(0, it.o - q), rs: q }) : it;
-  });
-  return Object.assign({}, data, { items: items, res: m });
+  // остаток уменьшает сама строка предоплаты в ПРОДАЖИ (размер, название, штуки); здесь только список предоплат для кнопки «Забрал»
+  return Object.assign({}, data, { res: appReserves_() });
 }
 
 function appGetIndex_(force) {
@@ -1222,8 +1275,11 @@ function appSalesOfDay_(day, tz) {
   } catch (e) { console.error(e); ranges = null; }
   let sales = appReadSales_(ps, tz, ranges);
   if (!sales) sales = appReadSales_(ps, tz, appDayRangesCached_(ps, day, tz, true));   // блок сдвинулся — ищем заново
+  let preRows = {};
+  try { preRows = appReserves_(); } catch (e) { console.error(e); }
   sales.forEach(s => {
     if (s.day !== day) return;
+    if (preRows[s.row] && preRows[s.row].sh) return;   // предоплата с позицией: показывается жёлтой строкой, не продажей
     out.rows.push({ cm: s.cm || '', t: times[s.row] || '', row: s.row, s: s.size, n: s.name, q: s.qty, pr: s.price, c: s.cost, m: s.margin, u: logs[s.row] === s.sig, w: s.who, y: s.pay });
     if (appIsWo_(s.pay)) { out.margin += s.margin; return; }
     out.qty += s.qty; out.sum += s.price * s.qty; out.cost += s.cost; out.margin += s.margin;

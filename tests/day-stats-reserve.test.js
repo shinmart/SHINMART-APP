@@ -15,16 +15,14 @@ const code = ['appNum_', 'appReserves_', 'appReservesSave_', 'appApplyReserve_',
   '\nfunction appDay_(d){ return d.toISOString().slice(0,10); }\nfunction appIsWo_(p){ return false; }\nglobalThis.T={appApplyReserve_,appReservesSave_,appParseSales_};';
 eval(code);
 
-// резерв: позиция уходит из остатка, пока не снят
-const data = { items: [{ k: '195/65/15|||АТТАР', o: 53 }, { k: '225/55/18|||САННИ', o: 80 }] };
-ok(T.appApplyReserve_(data).items[0].o === 53 && !T.appApplyReserve_(data).items[0].rs, 'без резерва остаток прежний');
-T.appReservesSave_({ 100: { k: '195/65/15|||АТТАР', q: 4, d: '2026-11-29' }, 101: { k: '195/65/15|||АТТАР', q: 2, d: '2026-11-29' } });
+// резерв: остаток уменьшает строка в таблице, приложение только отдаёт список предоплат для «Забрал»
+const data = { items: [{ k: '195/65/15|||АТТАР', o: 53 }] };
+ok(JSON.stringify(T.appApplyReserve_(data).res) === '{}', 'без предоплат список пуст');
+T.appReservesSave_({ 100: { k: '195/65/15|||АТТАР', q: 4, d: '2026-11-29', sh: 1 } });
 const r = T.appApplyReserve_(data);
-ok(r.items[0].o === 47 && r.items[0].rs === 6, 'два резерва по 4 и 2 шт: 53 → 47');
-ok(r.items[1].o === 80, 'другая позиция не меняется');
+ok(r.items[0].o === 53, 'остаток не вычитается второй раз (его уже уменьшила строка в таблице)');
+ok(r.res[100] && r.res[100].q === 4 && r.res[100].sh === 1, 'список предоплат отдан');
 ok(data.items[0].o === 53, 'кэш индекса не портится');
-T.appReservesSave_({ 100: { k: '225/55/18|||САННИ', q: 99, d: 'x' } });
-ok(T.appApplyReserve_(data).items[1].o === 0, 'остаток не уходит в минус');
 
 // итоговые строки дня читаются из колонки ЦЕНА
 const D1 = new Date('2026-11-27T00:00:00Z');

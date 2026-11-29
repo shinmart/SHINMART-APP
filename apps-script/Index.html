@@ -1265,7 +1265,7 @@ function prepayDialog(it0,q0,p0){
     if(it) return '<div class="cli"><div class="l"><b>'+fullN(it.s,it.n)+'</b><small>на складе '+fm(it.o)+' шт</small></div><button class="cx" id="pX" aria-label="Другая позиция">×</button></div>';
     return '<input class="inp" id="pQ" placeholder="Позиция: размер или название" autocomplete="off"><div class="sug" id="pSug" style="max-height:240px;overflow:auto"></div>';
   }
-  d.innerHTML='<div class="box"><p><b>Предоплата за '+ddmm(S.salesDay)+'</b><br><span style="font-weight:400;color:var(--ink2)">Жёлтой строкой, сумма в плюс, без маржи. Позиция уйдёт из остатка, пока клиент не заберёт.</span></p>'+
+  d.innerHTML='<div class="box"><p><b>Предоплата за '+ddmm(S.salesDay)+'</b><br><span style="font-weight:400;color:var(--ink2)">Жёлтой строкой, сумма в плюс, без маржи. Позиция уйдёт из остатка (и в таблице), пока клиент не заберёт.</span></p>'+
     '<div id="pPos">'+posHtml()+'</div>'+
     '<div class="cin" style="margin:10px 0"><input class="inp" id="pN" inputmode="numeric" value="'+(q0||4)+'"> шт по <input class="inp" id="pP" inputmode="numeric" style="width:110px" value="'+(p0?Math.round(p0):'')+'" placeholder="цена"> ₸</div>'+
     '<div class="lbl">Внесли, ₸</div><input class="inp" id="pS" inputmode="numeric" placeholder="20000" style="margin-bottom:10px">'+
