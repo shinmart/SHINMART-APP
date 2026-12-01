@@ -19,6 +19,7 @@
 | Слив до остатка (правило, стоп, письмо) | `Ops.gs` § `opsDumpCheck_`, `appDumpSet` | `Index.html` § `renderDump`, `drawDump` |
 | Роли, скрытие себестоимости | `Ops.gs` § `opsRole_`, `opsScrub_` | `WebApp.gs` § `appGuard_` |
 | Фото позиции (шины), столбец БАЗА «ФОТО ПРИЛОЖЕНИЕ» | `Photos.gs` § `appPhotoSave`, `appPhotoGet`, `photoMap_` | `Index.html` § `photoRow`, `data-a="phshoot"` |
+| Продажа б/у шины (без прихода, себестоимость вручную) | `Used.gs` § `appAddUsedSale` | `Index.html` § `usedDialog` |
 | Фото чеков, вложения | `Ops.gs` § `appUploadFile` | `Index.html` § `shrinkPhoto` |
 | Доступ, `APP_ALLOWED` | `WebApp.gs` § начало файла, `appGuard_` | `LESSONS.md` § Доступ |
 | Раскладка журнала по дням | `WebApp.gs` § `appRelayoutSales`, `appWriteDayHeader_` | L-007 |

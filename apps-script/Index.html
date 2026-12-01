@@ -416,6 +416,7 @@ body{max-width:100%;overflow-x:clip;touch-action:manipulation}
     <section class="tab on" id="tab-sales">
       <div class="sec" style="padding-bottom:4px">
         <div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="sq" type="search" inputmode="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="Что продали? Размер или название"><button class="x hidden" id="sqx" aria-label="Очистить">×</button></div>
+        <div style="margin:8px 0 0"><button class="btn smb" id="btnUsed" style="color:var(--ink)">+ Б/у шина</button></div>
         <div class="sug" id="sSug"></div>
         <div id="hot"></div>
       </div>
@@ -1319,6 +1320,42 @@ function prepayDialog(it0,q0,p0){
     }
   });
 }
+// б/у шина: без прихода и склада, закупочную цену пишем вручную (сценарий: docs/business/used.md)
+function usedDialog(){
+  var d=document.createElement('div'); d.className='dlg';
+  d.innerHTML='<div class="box"><p><b>Б/у шина за '+ddmm(S.salesDay)+'</b><br><span style="font-weight:400;color:var(--ink2)">Склад не меняется. В таблице строка начнётся с «Б/У».</span></p>'+
+    '<div class="lbl">Размер</div><input class="inp" id="uS" placeholder="например: 205/55/16" autocomplete="off" style="margin-bottom:10px">'+
+    '<div class="lbl">Название</div><input class="inp" id="uN" placeholder="бренд, модель" autocomplete="off" maxlength="100" style="margin-bottom:10px">'+
+    '<div class="cin" style="margin:0 0 10px"><input class="inp" id="uQ" inputmode="numeric" value="4"> шт по <input class="inp" id="uP" inputmode="numeric" style="width:110px" placeholder="цена"> ₸</div>'+
+    '<div class="lbl secret">Купил за 1 шт, ₸ <span style="font-weight:400;color:var(--ink3)">(пусто = 0)</span></div><input class="inp secret" id="uC" inputmode="numeric" placeholder="0" style="margin-bottom:10px">'+
+    '<div id="uCalc" class="calc secret" style="margin-bottom:10px"></div>'+
+    '<div class="b2"><button class="btn" id="uNo">Отмена</button><button class="btn pri" id="uGo">Записать</button></div></div>';
+  document.body.appendChild(d);
+  d.querySelector('#uS').focus();
+  function calc(){
+    var q=Math.round(num(d.querySelector('#uQ').value)), p=num(d.querySelector('#uP').value), c=num(d.querySelector('#uC').value);
+    d.querySelector('#uCalc').innerHTML=(q>0&&p>0)?'<span>Сумма <b>'+money(q*p)+'</b></span><span>Маржа <b class="'+(p-c>=0?'gd':'bd')+'">'+money((p-c)*q)+'</b></span>':'';
+  }
+  d.addEventListener('input',calc);
+  d.querySelector('#uNo').onclick=function(){ document.body.removeChild(d); };
+  d.querySelector('#uGo').onclick=function(){
+    var sz=d.querySelector('#uS').value.trim(), nm=d.querySelector('#uN').value.trim(), q=Math.round(num(d.querySelector('#uQ').value)), p=Math.round(num(d.querySelector('#uP').value)), c=Math.round(num(d.querySelector('#uC').value));
+    if(sz.indexOf('/')<0||!nm||!(q>0)||!(p>0)){ toast('Проверьте поля','Размер с «/», название, штуки и цена',{err:true}); return; }
+    document.body.removeChild(d);
+    var nm2=/^б\s*\/\s*у(\s|$)/i.test(nm)?nm:'Б/У '+nm, sd=S.sales;
+    var pe={row:0,s:sz,n:nm2,q:q,pr:p,c:c*q,m:(p-c)*q,u:false,w:'',y:'нал',pend:1,t:nowHM(),cm:''};
+    if(sd){ sd.rows=(sd.rows||[]).concat([pe]); recalcSales(sd); }
+    renderSales(); toast('Записываю б/у',q+' × '+sz,{ms:60000});
+    run('appAddUsedSale',{reqId:rid(),size:sz,name:nm,qty:q,price:p,cost:c,pay:'нал',date:S.salesDay}).then(function(x){
+      if(sd) sd.rows=sd.rows.filter(function(r){ return r!==pe; });
+      applyData(x); saveCache(); renderSales(); toast('Б/у записана',q+' × '+sz+' · '+money(p*q));
+    }).catch(function(er){
+      if(sd){ sd.rows=sd.rows.filter(function(r){ return r!==pe; }); recalcSales(sd); }
+      renderSales(); toast('Не записано',er.message,{err:true});
+    });
+  };
+}
+$('btnUsed').onclick=usedDialog;
 $('btnExp').onclick=function(){ expenseDialog('exp'); };
 $('btnRent').onclick=function(){ expenseDialog('rent'); };
 $('btnPre').onclick=function(){ prepayDialog(null); };

@@ -45,6 +45,7 @@
 | `appUploadFile` | `b64,mime,kind,reqId` | `url`, `name` | все |
 | `appPhotoSave` | `k,b64,mime,reqId` | `id`, `url` | все |
 | `appPhotoGet` | `k` | `data` (data-URL картинки) | все |
+| `appAddUsedSale` | `size,name,qty,price,cost?,pay?,date?,reqId` | `row`, пакет дня | все |
 
 ## Ошибки
 
