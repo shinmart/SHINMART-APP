@@ -166,6 +166,9 @@ details.more2[open] summary::after{content:" ▴"}
 .inrow input:focus{box-shadow:inset 0 0 0 2px var(--ink)}
 .inrow .df{width:44px;text-align:center;font-weight:700;font-size:14px}
 .inrow .df.p{color:var(--green)} .inrow .df.m{color:var(--red)}
+.inrow.okr{background:#f1faf4}.inrow .okb{width:44px;height:48px;border-radius:12px;background:var(--fill);font-size:20px;font-weight:700;color:var(--ink3)}.inrow.okr .okb{background:var(--green);color:#fff}
+.ph2{display:flex;justify-content:space-between;align-items:center;margin:0 0 6px}.ph2 b{font-size:15px}.lnkb{font-size:13px;color:var(--ink2);text-decoration:underline}
+.pbar{height:6px;border-radius:3px;background:var(--fill);margin:0 0 12px;overflow:hidden}.pbar i{display:block;height:100%;background:var(--green)}
 .undo.sure{color:var(--red);font-weight:600}
 .sum3{display:flex;flex-wrap:wrap;gap:10px 20px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .sum3 div{font-size:12.5px;color:var(--ink2)}.sum3 b{display:block;font-size:20px;font-weight:700;color:var(--ink)}
@@ -490,6 +493,7 @@ body{max-width:100%;overflow-x:clip;touch-action:manipulation}
         <button class="lnk" data-flt="stale"><span>Залежались<small>не продавались 30, 60 или 90 дней</small></span><span style="display:flex;align-items:center"><em id="cnStale"></em><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
         <button class="lnk" data-flt="low"><span>Мало<small>меньше 4 шт или хватит меньше чем на 2 недели</small></span><span style="display:flex;align-items:center"><em id="cnLow"></em><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
         <button class="lnk" data-flt="buy"><span>Докупить<small>запаса меньше чем на 45 дней</small></span><span style="display:flex;align-items:center"><em id="cnBuy"></em><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
+        <button class="lnk" data-page="inv"><span>Ревизия<small>пересчитать склад по позициям и записать расхождения</small></span><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
         <button class="lnk" data-page="dump"><span>Слив<small>продавать дешевле, пока не останется нужное количество</small></span><span style="display:flex;align-items:center"><em id="cnDump"></em><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
         <button class="lnk" data-flt="kasp"><span>Kaspi дороже рынка<small>ваша цена выше минимальной у конкурентов</small></span><span style="display:flex;align-items:center"><em id="cnKasp"></em><svg class="ico chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></span></button>
         <div class="h2 owner">Отчёты</div>
@@ -1596,35 +1600,65 @@ function renderStats2(){
 }
 
 // инвентаризация
+function loadInv(){ try{ var o=JSON.parse(lsGet('shm_inv_v1')||'null'); return (o&&o.inv)||{}; }catch(e){ return {}; } }
+function saveInv(){ lsSet('shm_inv_v1',JSON.stringify({t:todayISO(),inv:S.inv})); }
+function invProgress(){
+  var tot=0, done=0;
+  S.items.forEach(function(it){ if(it.o>0){ tot++; if(it.k in S.inv) done++; } });
+  var el=$('invProg'); if(!el) return;
+  el.innerHTML='<div class="ph2"><b>Посчитано '+done+' из '+tot+'</b>'+(done?'<button class="lnkb" id="invReset">Начать заново</button>':'')+'</div><div class="pbar"><i style="width:'+(tot?Math.round(done/tot*100):0)+'%"></i></div>';
+}
 function drawInv(){
-  S.inv={};
-  $('pgBody').innerHTML='<div class="sec" style="padding-bottom:8px"><div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="invQ" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Размер или название"></div>'+
-    '<p class="note">Впишите, сколько шин лежит на полке. Пустое поле: без изменений. Лишнее запишется как приход «Инвентаризация», недостача как списание.</p></div><div id="invList"></div>'+
+  S.inv=loadInv(); S.invF='all'; S.invLim=60;
+  $('pgBody').innerHTML='<div class="sec" style="padding-bottom:8px"><div id="invProg"></div><div class="search"><svg class="ico" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg><input id="invQ" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Размер или название"></div>'+
+    '<div class="chips" id="invFlt" style="margin-top:10px"><button data-f="all" class="on">Все</button><button data-f="todo">Не посчитано</button><button data-f="diff">Расхождения</button></div>'+
+    '<p class="note">Нажмите «✓», если на полке столько же, сколько в учёте, или впишите число. Пустое поле: не считали. Лишнее запишется как приход «Инвентаризация», недостача как списание. Числа сохраняются на телефоне, ревизию можно продолжить позже.</p></div><div id="invList"></div>'+
     '<div class="invbar"><button class="go" id="invGo" disabled>Записать расхождения</button></div>';
-  $('invQ').addEventListener('input',renderInvList);
+  $('invQ').addEventListener('input',function(){ S.invLim=60; renderInvList(); });
+  $('invFlt').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return; S.invF=b.getAttribute('data-f'); S.invLim=60; var all=$('invFlt').querySelectorAll('button'); for(var i=0;i<all.length;i++) all[i].classList.toggle('on',all[i]===b); renderInvList(); });
+  $('invProg').addEventListener('click',function(e){
+    if(!e.target.closest('#invReset')) return;
+    ask('Стереть всё, что вы посчитали? Остатки в таблице не изменятся.','Начать заново').then(function(ok){ if(!ok) return; S.inv={}; saveInv(); renderInvList(); invCount(); invProgress(); });
+  });
   $('invList').addEventListener('input',function(e){
     var k=e.target.getAttribute('data-k'); if(!k) return;
     var it=findItem(k), v=e.target.value.trim();
     if(v===''||!isFinite(num(v))) delete S.inv[k]; else S.inv[k]=Math.max(0,Math.round(num(v)));
-    var df=e.target.parentNode.querySelector('.df'), d=(k in S.inv)?S.inv[k]-it.o:0;
+    saveInv();
+    var row=e.target.parentNode, df=row.querySelector('.df'), d=(k in S.inv)?S.inv[k]-it.o:0;
     df.textContent=d?(d>0?'+'+d:String(d)):''; df.className='df '+(d>0?'p':d<0?'m':'');
-    invCount();
+    row.classList.toggle('okr',(k in S.inv)&&d===0);
+    invCount(); invProgress();
+  });
+  $('invList').addEventListener('click',function(e){
+    var b=e.target.closest('[data-ok]'); if(b){
+      var k=b.getAttribute('data-ok'), it=findItem(k); if(!it) return;
+      if((k in S.inv)&&S.inv[k]===it.o) delete S.inv[k]; else S.inv[k]=it.o;
+      saveInv(); renderInvList(); invCount(); invProgress(); return;
+    }
+    if(e.target.closest('[data-more]')){ S.invLim+=60; renderInvList(); }
   });
   $('invGo').onclick=applyInv;
-  renderInvList(); invCount();
+  renderInvList(); invCount(); invProgress();
 }
 function invDiffs(){ var out=[]; Object.keys(S.inv).forEach(function(k){ var it=findItem(k); if(it&&S.inv[k]!==it.o) out.push({it:it,fact:S.inv[k],diff:S.inv[k]-it.o}); }); return out; }
 function invCount(){ var n=invDiffs().length, b=$('invGo'); if(!b) return; b.disabled=!n||S.busy; b.textContent=n?'Записать расхождения ('+n+')':'Нет расхождений'; }
 function renderInvList(){
-  var q=$('invQ').value, pq=parseQ(q);
-  var arr=S.items.filter(function(it){ return (it.o>0||q.trim())&&matches(it,pq); });
-  arr=sortItems(arr); var total=arr.length; arr=arr.slice(0,60);
+  var q=$('invQ').value, pq=parseQ(q), f=S.invF||'all';
+  var arr=S.items.filter(function(it){
+    if(!matches(it,pq)) return false;
+    var has=(it.k in S.inv);
+    if(f==='todo') return it.o>0&&!has;
+    if(f==='diff') return has&&S.inv[it.k]!==it.o;
+    return it.o>0||q.trim();
+  });
+  arr=sortItems(arr); var total=arr.length; arr=arr.slice(0,S.invLim||60);
   var h=arr.map(function(it){
     var has=(it.k in S.inv), d=has?S.inv[it.k]-it.o:0;
-    return '<div class="inrow"><div class="l"><b>'+esc(it.s)+' <em style="font-style:normal;font-weight:500;font-size:12.5px;color:var(--ink2)">в учёте '+fm(it.o)+'</em></b><span>'+esc(it.n)+'</span></div><div class="df '+(d>0?'p':d<0?'m':'')+'">'+(d?(d>0?'+'+d:d):'')+'</div><input inputmode="numeric" data-k="'+esc(it.k)+'" placeholder="'+it.o+'" value="'+(has?S.inv[it.k]:'')+'"></div>';
+    return '<div class="inrow'+(has&&d===0?' okr':'')+'"><div class="l"><b>'+esc(it.s)+'</b><span>'+esc(it.n)+' · в учёте '+it.o+'</span></div><div class="df '+(d>0?'p':d<0?'m':'')+'">'+(d?(d>0?'+'+d:d):'')+'</div><button class="okb" data-ok="'+esc(it.k)+'" aria-label="Столько же, сколько в учёте">✓</button><input inputmode="numeric" data-k="'+esc(it.k)+'" placeholder="'+it.o+'" value="'+(has?S.inv[it.k]:'')+'"></div>';
   }).join('');
-  if(total>arr.length) h+='<div class="empty" style="padding:14px;font-size:12.5px">Показаны первые 60 из '+total+'. Уточните поиск.</div>';
-  $('invList').innerHTML=h||'<div class="empty">Ничего не найдено.</div>';
+  if(total>arr.length) h+='<div style="padding:14px 16px"><button class="btn" data-more="1" style="width:100%">Показать ещё ('+(total-arr.length)+')</button></div>';
+  $('invList').innerHTML=h||'<div class="empty">'+(f==='todo'?'Всё посчитано.':f==='diff'?'Расхождений нет.':'Ничего не найдено.')+'</div>';
 }
 function applyInv(){
   var ds=invDiffs(); if(!ds.length||S.busy) return;
@@ -1633,7 +1667,7 @@ function applyInv(){
     if(!ok) return;
     S.busy=true; $('invGo').disabled=true; $('invGo').textContent='Записываю…';
     run('appApplyInventory',{reqId:rid(),date:todayISO(),rows:ds.map(function(d){ return {size:d.it.s,name:d.it.n,fact:d.fact}; })}).then(function(r){
-      S.busy=false; applyData(r); saveCache(); S.inv={}; renderAll(); renderInvList(); invCount();
+      S.busy=false; applyData(r); saveCache(); S.inv={}; saveInv(); renderAll(); renderInvList(); invCount(); invProgress();
       toast('Остатки обновлены','+'+r.plusQty+' шт, −'+r.minusQty+' шт'+(r.skipped&&r.skipped.length?' · пропущено: '+r.skipped.length:''));
     }).catch(function(e){ S.busy=false; invCount(); toast('Не записано',e.message,{err:true}); });
   });
@@ -1899,7 +1933,7 @@ function openMenu(){
   var cnt=function(f){ return S.items.filter(function(i){ return fltPass(i,f); }).length; };
   function row(go,t,sm,n){ return '<button class="lnk" data-go="'+go+'"><span>'+t+(sm?'<small>'+sm+'</small>':'')+'</span>'+(n!==undefined?'<em>'+n+'</em>':'')+'</button>'; }
   $('menu').innerHTML='<div class="grab"></div>'+
-    row('stock','Остатки','весь склад, поиск, фильтры')+
+    row('stock','Остатки','весь склад, поиск, фильтры')+row('inv','Ревизия','пересчитать склад по позициям')+
     '<div class="h2">Отчёты</div>'+row('stats','Итоги','выручка, маржа, прибыль за период')+row('abc','ABC-анализ','что продаётся, что лежит')+
     '<div class="h2">Что требует внимания</div>'+row('flt:buy','Докупить','',cnt('buy'))+row('flt:low','Мало','',cnt('low'))+row('flt:stale','Залежались','',cnt('stale'))+row('flt:kasp','Kaspi дороже рынка','',cnt('kasp'))+
     '<div class="h2">Прочее</div>'+row('refresh','Обновить данные')+row('more','Настройки');

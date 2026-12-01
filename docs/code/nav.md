@@ -21,6 +21,7 @@
 | Роли, скрытие себестоимости | `Ops.gs` § `opsRole_`, `opsScrub_` | `WebApp.gs` § `appGuard_` |
 | Фото позиции (шины), столбец БАЗА «ФОТО ПРИЛОЖЕНИЕ» | `Photos.gs` § `appPhotoSave`, `appPhotoGet`, `photoMap_` | `Index.html` § `photoRow`, `data-a="phshoot"` |
 | Продажа б/у шины (без прихода, себестоимость вручную) | `Used.gs` § `appAddUsedSale` | `Index.html` § `usedDialog` |
+| Ревизия: пересчёт склада на телефоне | `Index.html` § `drawInv`, `renderInvList`, `applyInv`, `loadInv`/`saveInv` | `WebApp.gs` § `appApplyInventory`; сценарий `docs/business/revision.md` |
 | Фото чеков, вложения | `Ops.gs` § `appUploadFile` | `Index.html` § `shrinkPhoto` |
 | Доступ, `APP_ALLOWED` | `WebApp.gs` § начало файла, `appGuard_` | `LESSONS.md` § Доступ |
 | Раскладка журнала по дням | `WebApp.gs` § `appRelayoutSales`, `appWriteDayHeader_` | L-007 |
