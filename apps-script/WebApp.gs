@@ -418,6 +418,7 @@ function appWriteSaleCells_(ps, row, ph, priceCol, px, v, email, dateObj) {
   ps.getRange(row, ph.brand).setValue(v.name);
   ps.getRange(row, priceCol).setValue(v.price);
   ps.getRange(row, ph.qty).setValue(v.qty);
+  if (!px.pay && v.pay) { try { px.pay = appEnsureCol_(ps, 'ОПЛАТА'); } catch (eP) { console.error(eP); } }   // столбца нет — создаём справа: по нему считаем нал за день
   if (px.pay) ps.getRange(row, px.pay).setValue(v.pay);
   if (px.date) ps.getRange(row, px.date).setValue(dateObj).setNumberFormat('dd.mm.yyyy');
   if (px.who) ps.getRange(row, px.who).setValue(email);

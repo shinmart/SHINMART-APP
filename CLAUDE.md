@@ -74,6 +74,7 @@ node tests/prodaji-blocks.test.js  # блоки дней старого лист
 node tests/day-stats-reserve.test.js  # итоги дня из листа и резерв по предоплате
 node tests/photos.test.js  # фото позиций: ссылка, ключ, карта из БАЗА
 node tests/used.test.js  # продажа б/у: строка, формулы, отмена
+node tests/day-cash.test.js  # сводка дня: нал в кассе
 ```
 
 Интерфейс — открыть `Index.html` в браузере с подставленным

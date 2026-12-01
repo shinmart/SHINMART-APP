@@ -1150,11 +1150,27 @@ function dayStatsHtml(s){   // как в итоговых строках дня 
   function it(l,v,f){ return v==null?'':'<div class="m secret">'+l+'<b>'+f(v)+'</b></div>'; }
   return it('к обороту',st.turn,pct2)+it('к себестоимости',st.cost,pct2)+it('маржа на 1 шт',st.unit,function(v){ return money(Math.round(v)); });
 }
+// Сводка дня: нал в кассе = нал-продажи + аренда + предоплаты − расходы. Способ оплаты берём из столбца ОПЛАТА; старые строки без него считаем отдельно
+function dayCash(s){
+  var cash=0, nopay=0;
+  (s.rows||[]).forEach(function(r){
+    if(r.ret||r.y==='СПИСАНИЕ'||r.y==='НЕДОСТАЧА') return;
+    var a=r.q*r.pr;
+    if(r.y==='нал') cash+=a; else if(!r.y) nopay+=a;
+  });
+  var add=0; (s.exp||[]).forEach(function(x){ if(x.k==='rent'||x.k==='pre') add+=x.sum; });
+  var exp=(s.exp||[]).filter(function(x){ return (x.k||'exp')==='exp'; }).reduce(function(t,x){ return t+x.sum; },0);
+  return {cash:cash+add-exp, nopay:nopay, exp:exp};
+}
+function dayCashHtml(s){
+  var c=dayCash(s);
+  return '<div class="secret">расходы<b>'+money(c.exp)+'</b></div><div class="m secret">нал в кассе<b>'+money(c.cash)+'</b></div>'+(c.nopay>0?'<div class="secret">без способа оплаты<b>'+money(c.nopay)+'</b></div>':'');
+}
 function renderSales(){
   if(stripDay!==S.salesDay){ stripDay=S.salesDay; renderStrip(); }
   var s=S.sales, el=$('salesBody');
   if(!s||s.date!==S.salesDay){ el.innerHTML='<div class="empty">Загружаю…</div>'; return; }
-  var h='<div class="sum3"><div>штук<b>'+fm(s.qty)+'</b></div><div>выручка<b>'+money(s.sum)+'</b></div><div class="m secret">маржа<b>'+money(s.margin)+'</b></div>'+dayStatsHtml(s)+'</div>';
+  var h='<div class="sum3"><div>штук<b>'+fm(s.qty)+'</b></div><div>выручка<b>'+money(s.sum)+'</b></div><div class="m secret">маржа<b>'+money(s.margin)+'</b></div>'+dayStatsHtml(s)+dayCashHtml(s)+'</div>';
   var q=(S.salesQ||'').trim().toLowerCase();
   var rows=(s.rows||[]).filter(function(r){ return !q||saleTextOf(r).indexOf(q)>=0; });
   var exps=(s.exp||[]).filter(function(x){ return !q||(x.text+' '+x.sum).toLowerCase().indexOf(q)>=0; });
