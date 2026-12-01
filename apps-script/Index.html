@@ -245,6 +245,8 @@ a.sb{display:flex;align-items:center;justify-content:center;text-decoration:none
 .dlg p{margin:0 0 14px;font-weight:500}
 .dlg .b2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .btn{height:48px;border-radius:12px;background:var(--fill);font-weight:600}
+.phrow{display:flex;gap:8px;align-items:center;margin:0 0 10px}.phrow .btn{flex:1;height:44px;font-size:15px}.phst{font-size:13px;color:var(--ink3)}
+.phimg{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--fill);margin:0 0 12px}
 .btn.pri{background:var(--accent);color:var(--accent-ink)}
 
 .toast{position:fixed;left:50%;bottom:calc(var(--nav) + env(safe-area-inset-bottom) + 12px);transform:translate(-50%,160%);opacity:0;visibility:hidden;pointer-events:none;z-index:90;width:min(calc(100% - 24px),520px);background:#15181d;color:#fff;border-radius:14px;padding:12px 14px;display:flex;align-items:center;gap:12px;transition:transform .25s,opacity .25s,visibility .25s}
@@ -769,6 +771,7 @@ function openSale(k){
   var h='<div class="grab"></div><div class="sh-h"><div class="t"><h2>'+fullN(it.s,it.n)+'</h2>'+
     '<div class="stock">'+tshort(it.t)+' · на складе <b>'+fm(it.o)+' шт</b></div></div>'+
     '</div><div class="sh-b">'+
+    '<div id="sPh">'+photoRow(it)+'</div>'+
     '<div class="f"><div class="lbl">Сколько штук</div><div class="step"><button data-s="-1" aria-label="Меньше">−</button><input id="sQty" inputmode="numeric" value="'+S.sale.qty+'"><button data-s="1" aria-label="Больше">+</button></div>'+
       '<div class="pills" id="sQuick"><button data-q="1">1</button><button data-q="2">2</button><button data-q="4">4</button><button data-q="6">6</button><button data-q="8">8</button></div></div>'+
     '<div class="f"><div class="lbl">Цена за 1 шт, ₸</div><input class="inp big" id="sPrice" inputmode="numeric" value="'+esc(S.sale.price)+'" placeholder="0"><div class="pills" id="sPrices">'+prices+'</div></div>'+
@@ -785,6 +788,11 @@ function openSale(k){
   renderSaleSheet();
   $('sMore').innerHTML=moreHtml(it);
 }
+function photoRow(it){
+  return '<div class="phrow"><input type="file" id="sPhIn" accept="image/*" capture="environment" class="hidden">'+
+    (it.ph?'<button class="btn" data-a="phview">📷 Фото</button><button class="btn" data-a="phshoot">Переснять</button>':'<button class="btn" data-a="phshoot">📷 Снять фото</button>')+'</div><div id="sPhImg"></div>';
+}
+function showPhoto(src){ var b=$('sPhImg'); if(b) b.innerHTML='<img class="phimg" alt="Фото шины" src="'+src+'">'; }
 function moreHtml(it){
   var margin=(it.pr&&it.c)?it.pr-it.c:0;
   var h='<div class="sub" style="margin:0 0 6px"><button data-a="copy">Скопировать</button></div><div class="kv"><span>Закуплено / продано</span><b>'+fm(it.z)+' / '+fm(it.p)+'</b></div>';
@@ -929,6 +937,14 @@ $('sheet').addEventListener('click',function(e){
   var q=t.getAttribute&&t.getAttribute('data-q'); if(q){ $('sQty').value=q; S.sale.confirm=false; syncTotal(); renderSaleSheet(); return; }
   var pb=t.closest&&t.closest('#sPrices button'); if(pb){ $('sPrice').value=pb.getAttribute('data-p'); S.sale.pay=pb.getAttribute('data-y')||'нал'; S.sale.confirm=false; syncTotal(); renderSaleSheet(); return; }
   var a=t.getAttribute&&t.getAttribute('data-a');
+  if(a==='phshoot'){ var pin=$('sPhIn'); if(pin) pin.click(); return; }
+  if(a==='phview'){
+    t.disabled=true; var old0=t.textContent; t.textContent='Загружаю…';
+    run('appPhotoGet',{k:it.k}).then(function(r){ showPhoto(r.data); })
+      .catch(function(er){ toast('Фото не открылось',er.message,{err:true}); })
+      .then(function(){ t.disabled=false; t.textContent=old0; });
+    return;
+  }
   if(a==='buy'){ closeSheet(); pickBuy(it); setTab('buy'); }
   if(a==='tag'){ copyText(it.s+' '+it.n).then(function(){ toast('Название скопировано','Вставьте его в поиск ценников'); window.open(TAG_URL,'_blank'); }); }
   if(a==='wo'){
@@ -946,6 +962,21 @@ $('sheet').addEventListener('click',function(e){
   if(a==='copy'){
     copyText(it.s+' '+it.n+'\nЦена: '+(it.pr?money(it.pr):'уточняйте')+(it.o>0?'\nВ наличии: '+(it.o>=20?'20+':it.o)+' шт':'')).then(function(){ toast('Скопировано','Без себестоимости'); });
   }
+});
+$('sheet').addEventListener('change',function(e){
+  var t=e.target; if(!t||t.id!=='sPhIn') return;
+  var f=t.files&&t.files[0], it=S.sale&&S.sale.it; if(!f||!it) return;
+  var row=$('sPh'); if(row) row.querySelector('.phrow').insertAdjacentHTML('beforeend','<span class="phst">Загружаю…</span>');
+  shrinkPhoto(f).then(function(x){
+    showPhoto('data:'+x.mime+';base64,'+x.b64);
+    return run('appPhotoSave',{reqId:rid(),k:it.k,b64:x.b64,mime:x.mime});
+  }).then(function(){
+    it.ph=1; saveCache(); renderList(); toast('Фото сохранено',it.s);
+    if(S.sale&&S.sale.it===it&&$('sPh')){ var keep=$('sPhImg')?$('sPhImg').innerHTML:''; $('sPh').innerHTML=photoRow(it); if($('sPhImg')) $('sPhImg').innerHTML=keep; }
+  }).catch(function(er){
+    var st=document.querySelector('.phst'); if(st) st.remove();
+    toast('Фото не сохранилось',er.message,{err:true});
+  });
 });
 function syncTotal(){ var t=$('sTotal'); if(!t||document.activeElement===t) return; var q=Math.round(num($('sQty').value)), p=num($('sPrice').value); t.value=(q>0&&p>0)?String(Math.round(q*p*100)/100):''; }
 $('sheet').addEventListener('input',function(e){
@@ -1040,7 +1071,7 @@ function sellLines(lines,total,com,pay,date){
 function fullN(sz,nm){ return '<span class="fsz">'+esc(sz)+'</span> <span class="fnm">'+esc(nm)+'</span>'; }   // как в таблице: «195/65/15 (91T) АТТАР B01 (KAZAKHSTAN)»
 function sugBtn(it){
   var c=tcat(it.t), cls=c==='lip'?'lip':c==='ship'?'ship':'';
-  return '<button class="'+cls+'" data-k="'+esc(it.k)+'"><div><b>'+fullN(it.s,it.n)+'</b>'+(cls?'<span><i class="tt '+cls+'">'+tshort(it.t)+'</i></span>':'')+'</div><em>'+(it.pr?fm(it.pr)+' ₸ · ':'')+fm(it.o)+' шт</em></button>';
+  return '<button class="'+cls+'" data-k="'+esc(it.k)+'"><div><b>'+fullN(it.s,it.n)+(it.ph?' 📷':'')+'</b>'+(cls?'<span><i class="tt '+cls+'">'+tshort(it.t)+'</i></span>':'')+'</div><em>'+(it.pr?fm(it.pr)+' ₸ · ':'')+fm(it.o)+' шт</em></button>';
 }
 var sLim=30, allOpen=false, allLim=80;
 function saleSug(){

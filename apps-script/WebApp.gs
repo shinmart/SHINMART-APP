@@ -1225,9 +1225,12 @@ function appBuildIndex_() {
     });
   }
 
+  let phm = {};
+  try { phm = photoMap_(); } catch (eP) { console.error(eP); }   // фото не должны ломать индекс
   const list = order.map(key => {
     const it = items[key];
     it.o = it.z - it.p;
+    if (phm[key]) it.ph = 1;
     it._b.sort((x, y) => (x.ms - y.ms) || (x.idx - y.idx));
     it.b = it._b.filter(b => b.rem > 0).map(b => [b.ms, b.sup, b.rem, b.cost]);
     delete it._b;

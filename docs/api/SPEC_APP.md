@@ -43,6 +43,8 @@
 | `appDumpSet` | `size,name,stop,price?,reqId` | `dump` | owner |
 | `appDumpClear` | `row,reqId` | `dump` | owner |
 | `appUploadFile` | `b64,mime,kind,reqId` | `url`, `name` | все |
+| `appPhotoSave` | `k,b64,mime,reqId` | `id`, `url` | все |
+| `appPhotoGet` | `k` | `data` (data-URL картинки) | все |
 
 ## Ошибки
 
