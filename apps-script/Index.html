@@ -1640,10 +1640,12 @@ function dayCardHtml(d){
 }
 function daysSkel(n){ var h=''; for(var i=0;i<n;i++) h+='<div class="skcard"><span class="sk" style="width:46%;height:16px"></span><span class="sk" style="width:72%;height:30px;margin:10px 0 12px"></span><span class="sk" style="width:90%;height:14px;margin-bottom:8px"></span><span class="sk" style="width:60%;height:14px"></span></div>'; return h; }
 function drawDays(){
-  S.days=[]; S.daysN=0; S.dmode=false; S.dsel={};
+  S.days=[]; S.daysN=0; S.dmode=false; S.dsel={}; S.dTo='';
   $('ttl').textContent='Дни'; var bk=$('pgBack'); if(bk) bk.classList.add('hidden');
-  $('pgBody').innerHTML='<div class="dhd"><div class="h2">Дни</div><button class="dsbtn" id="dsMode">Выбрать дни</button></div><div id="daysTot"></div><div id="daysList">'+daysSkel(3)+'</div><div id="daysMore"><div class="ldmsg"><i></i>Считаю дни…</div></div>';
+  $('pgBody').innerHTML='<div class="dhd"><div class="h2">Дни</div><div style="display:flex;gap:8px"><button class="dsbtn" id="dsDateBtn">Выбрать дату</button><button class="dsbtn" id="dsMode">Отметить дни</button></div></div><input type="date" id="dsDate" aria-label="Дата" style="position:absolute;opacity:0;width:1px;height:1px;pointer-events:none"><div id="dsBack"></div><div id="daysTot"></div><div id="daysList">'+daysSkel(3)+'</div><div id="daysMore"><div class="ldmsg"><i></i>Считаю дни…</div></div>';
   $('pgBody').onclick=function(e){
+    if(e.target.closest('#dsDateBtn')){ var di=$('dsDate'); di.max=todayISO(); try{ if(di.showPicker) di.showPicker(); else di.click(); }catch(er){ di.click(); } return; }
+    if(e.target.closest('#dsToday')){ e.preventDefault(); pickDaysTo(''); return; }
     if(e.target.closest('#dsMode')){ S.dmode=!S.dmode; if(!S.dmode) S.dsel={}; renderDays(); return; }
     if(e.target.closest('#dsClr')){ S.dsel={}; renderDays(); return; }
     var b=e.target.closest('[data-day]'); if(!b) return;
@@ -1651,16 +1653,29 @@ function drawDays(){
     if(S.dmode){ if(b.classList.contains('dz')) return; if(S.dsel[day]) delete S.dsel[day]; else S.dsel[day]=1; renderDays(); return; }
     setTab('sales'); setSalesDay(day);
   };
+  $('dsDate').addEventListener('change',function(){ var v=$('dsDate').value; if(/^\d{4}-\d{2}-\d{2}$/.test(v)) pickDaysTo(v>todayISO()?todayISO():v); });
   loadDays();
 }
+function pickDaysTo(iso){
+  S.dTo=iso; S.days=[]; S.dsel={}; S.dmode=false; S.daysGen=(S.daysGen||0)+1;
+  $('daysTot').innerHTML=''; $('daysList').innerHTML=daysSkel(3); $('daysMore').innerHTML='<div class="ldmsg"><i></i>Считаю дни…</div>';
+  var dm=$('dsMode'); if(dm){ dm.textContent='Отметить дни'; dm.classList.remove('on'); }
+  var old=$('dselbar'); if(old) old.parentNode.removeChild(old);
+  renderDaysHead(); loadDays();
+}
+function dayShort(iso){ var d=isoToDate(iso); return d.getDate()+' '+MON[d.getMonth()]+(d.getFullYear()!==new Date().getFullYear()?' '+d.getFullYear():''); }
+function renderDaysHead(){
+  var b=$('dsDateBtn'); if(b) b.textContent=S.dTo?'Дата: '+dayShort(S.dTo):'Выбрать дату';
+  var el=$('dsBack'); if(el) el.innerHTML=S.dTo?'<div style="padding:0 16px 10px;font-size:13.5px;color:var(--ink2)">Показаны дни до '+dayShort(S.dTo)+' включительно. <a href="#" id="dsToday" style="color:var(--ink);font-weight:600;text-decoration:underline">К сегодняшнему дню</a></div>':'';
+}
 function loadDays(){
-  var to=S.days.length?daysBefore(S.days[S.days.length-1].date):todayISO();
+  var gen=S.daysGen||0, to=S.days.length?daysBefore(S.days[S.days.length-1].date):(S.dTo||todayISO());
   var more=$('daysMore'); if(more) more.innerHTML='<div class="ldmsg"><i></i>Считаю дни…</div>';
   run('appDaysSummary',{to:to,n:14}).then(function(r){
-    if(S.page!=='days') return;
+    if(S.page!=='days'||gen!==(S.daysGen||0)) return;
     S.days=S.days.concat(r.days||[]); renderDays();
   }).catch(function(e){
-    if(S.page!=='days') return;
+    if(S.page!=='days'||gen!==(S.daysGen||0)) return;
     var m=$('daysMore'); if(m) m.innerHTML='<div class="banner">Не загрузилось: '+esc(e.message)+' <a href="#" id="daysRetry">Повторить</a></div>';
     if(!S.days.length) $('daysList').innerHTML='';
     var rt=$('daysRetry'); if(rt) rt.onclick=function(ev){ ev.preventDefault(); loadDays(); };
@@ -1669,10 +1684,10 @@ function loadDays(){
 function daysBefore(iso){ var d=isoToDate(iso); d.setDate(d.getDate()-1); return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2); }
 function renderDays(){
   var q=0,sum=0,mg=0; S.days.forEach(function(d){ q+=d.qty||0; sum+=d.sum||0; mg+=d.margin||0; });
-  $('daysTot').innerHTML='<div class="dtot"><div>за '+S.days.length+' дн.<b>'+money(sum)+'</b></div><div class="g secret">маржа<b>'+money(mg)+'</b></div><div>штук<b>'+fm(q)+'</b></div></div>';
+  $('daysTot').innerHTML='<div class="dtot"><div>за '+S.days.length+' дн.'+(S.dTo?' до '+dayShort(S.dTo):'')+'<b>'+money(sum)+'</b></div><div class="g secret">маржа<b>'+money(mg)+'</b></div><div>штук<b>'+fm(q)+'</b></div></div>';
   $('daysList').innerHTML=S.days.map(dayCardHtml).join('');
   $('daysList').classList.toggle('dmode',!!S.dmode);
-  var dm=$('dsMode'); if(dm){ dm.textContent=S.dmode?'Готово':'Выбрать дни'; dm.classList.toggle('on',!!S.dmode); }
+  var dm=$('dsMode'); if(dm){ dm.textContent=S.dmode?'Готово':'Отметить дни'; dm.classList.toggle('on',!!S.dmode); }
   var old=$('dselbar'); if(old) old.parentNode.removeChild(old);
   var ks=Object.keys(S.dsel||{});
   if(S.dmode&&ks.length){
