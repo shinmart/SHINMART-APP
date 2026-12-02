@@ -19,7 +19,7 @@
 | Счета, переводы, комиссии, «ждём зачисления» | `Ops.gs` § `opsAccounts_`, `appTransfer`, `appBankInfo` | `НАСТРОЙКИ` |
 | Слив до остатка (правило, стоп, письмо) | `Ops.gs` § `opsDumpCheck_`, `appDumpSet` | `Index.html` § `renderDump`, `drawDump` |
 | Роли, скрытие себестоимости | `Ops.gs` § `opsRole_`, `opsScrub_` | `WebApp.gs` § `appGuard_` |
-| Фото позиции (шины), столбец БАЗА «ФОТО ПРИЛОЖЕНИЕ» | `Photos.gs` § `appPhotoSave`, `appPhotoGet`, `photoMap_` | `Index.html` § `photoRow`, `data-a="phshoot"` |
+| Фото позиции (шины), столбец БАЗА «ФОТО ПРИЛОЖЕНИЕ» | `Photos.gs` § `appPhotoSave`, `appPhotoGet`, `photoMap_` | `Index.html` § `photoRow` (камера и галерея), `data-a="phshoot"` |
 | Продажа б/у шины (без прихода, себестоимость вручную) | `Used.gs` § `appAddUsedSale` | `Index.html` § `usedDialog` |
 | Ревизия: пересчёт склада на телефоне | `Index.html` § `drawInv`, `renderInvList`, `applyInv`, `loadInv`/`saveInv` | `WebApp.gs` § `appApplyInventory`; сценарий `docs/business/revision.md` |
 | Страница «Дни»: показатели по дням | `WebApp.gs` § `appDaysSummary` | `Index.html` § `drawDays`, `dayCardHtml`; сценарий `docs/business/days-page.md` |
@@ -74,3 +74,4 @@
 - Продажа: список позиций с кнопкой «Все позиции» и «Показать ещё», наименование крупнее размера, шипы синие / липучки красные (`sugBtn`); полоса дней `#dstrip` вместо «Сегодня/Вчера»; нижняя панель `#tabbar` (Продажа/Остатки/Закупки/Анализ, только до 1000 px); время записи продажи из APP_ЖУРНАЛ (`appLogTimes_`).
 
 - Продажа v3 (комплект/расход/правка/группы): сервер — `WebApp.gs` (`appAddSaleBatch`, `appEditSale`, `appAddDayExpense`, `appPlaceSaleRow_`, `appSplitTotal_`); интерфейс — `Index.html` (`renderSales`, `openCart`, `sellLines`, `editDialog`, `expenseDialog`).
+| Поиск размера в любом формате | `Index.html` § `parseQ`, `matches`; тест `tests/search.test.js` |

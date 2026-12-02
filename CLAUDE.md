@@ -76,6 +76,7 @@ node tests/photos.test.js  # фото позиций: ссылка, ключ, к
 node tests/used.test.js  # продажа б/у: строка, формулы, отмена
 node tests/day-cash.test.js  # сводка дня: нал в кассе
 node tests/days.test.js  # страница «Дни»: выборка дней
+node tests/search.test.js  # поиск по размеру в любом формате
 ```
 
 Интерфейс — открыть `Index.html` в браузере с подставленным

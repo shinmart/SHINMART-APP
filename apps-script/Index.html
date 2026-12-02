@@ -194,6 +194,7 @@ details.more2[open] summary::after{content:" ▴"}
 .sum3{display:flex;flex-wrap:wrap;gap:10px 20px;padding:14px 16px;border-bottom:1px solid var(--line)}
 .sum3 div{font-size:12.5px;color:var(--ink2)}.sum3 b{display:block;font-size:20px;font-weight:700;color:var(--ink)}
 .sum3 .m b{color:var(--green)}
+.sum3 .sub{font-size:11px;color:var(--ink3)}.sum3 .sub b{font-size:13px;font-weight:600;color:var(--ink2)}.sum3 .sub b{margin-top:1px}
 .dayrow{display:flex;gap:10px;align-items:center;padding:8px 16px 4px}
 .dayrow input[type=date]{height:40px;border-radius:10px;border:0;background:var(--fill);padding:0 10px;font-weight:500;font-size:14px}
 
@@ -269,7 +270,7 @@ a.sb{display:flex;align-items:center;justify-content:center;text-decoration:none
 .dlg p{margin:0 0 14px;font-weight:500}
 .dlg .b2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .btn{height:48px;border-radius:12px;background:var(--fill);font-weight:600}
-.phrow{display:flex;gap:8px;align-items:center;margin:0 0 10px}.phrow .btn{flex:1;height:44px;font-size:15px}.phst{font-size:13px;color:var(--ink3)}
+.phrow{display:flex;gap:8px;align-items:center;margin:0 0 10px}.phrow .btn{flex:1;height:44px;font-size:14px;padding:0 6px}.phst{font-size:13px;color:var(--ink3)}
 .phimg{display:block;width:100%;max-height:220px;object-fit:contain;border-radius:12px;background:var(--fill);margin:0 0 12px}
 .btn.pri{background:var(--accent);color:var(--accent-ink)}
 
@@ -603,20 +604,29 @@ function normSize(raw){
 function parseQ(raw){
   var up=String(raw||'').toUpperCase().replace(/С/g,'C').replace(/Р/g,'R');
   var size='', rest=String(raw||'');
-  var compact=up.replace(/\s+/g,'');
+  var compact=up.replace(/[^0-9A-Z]/g,''), alts=[];
   if(/^\d{7}$/.test(compact)){ size=compact.slice(0,3)+'/'+compact.slice(3,5)+'/'+compact.slice(5); rest=''; }
+  else if(/^\d{8}$/.test(compact)){   // лишняя цифра при наборе: пробуем убрать по одной
+    for(var di=0;di<8;di++){ var c7=compact.slice(0,di)+compact.slice(di+1), z=c7.slice(0,3)+'/'+c7.slice(3,5)+'/'+c7.slice(5); if(alts.indexOf(z)<0) alts.push(z); }
+    size=alts[0]; rest='';
+  }
   else{
+    up=up.replace(/[.,;:_\\|]/g,' ');
     var m=up.match(/(\d{3})\s*[\/\-xX*\s]\s*(\d{2})\s*[\/\-xX*\sR]+\s*(\d{2})/);
     if(m){ size=m[1]+'/'+m[2]+'/'+m[3]; rest=rest.slice(0,m.index)+' '+rest.slice(m.index+m[0].length); }
     else{ var m2=up.match(/^\s*(\d{3})\s*[\/\-xX*\s]\s*(\d{2})\s*$/); if(m2){ size=m2[1]+'/'+m2[2]; rest=''; } }
   }
-  return {size:size,toks:rest.toLowerCase().split(/\s+/).filter(Boolean)};
+  return {size:size,alts:alts,toks:rest.toLowerCase().split(/\s+/).filter(Boolean)};
 }
 function matches(it,pq){
-  if(pq.size && String(it.s).toUpperCase().replace(/С/g,'C').indexOf(pq.size)===-1) return false;
+  if(pq.size){
+    var us=String(it.s).toUpperCase().replace(/С/g,'C'), L=pq.alts&&pq.alts.length?pq.alts:[pq.size], ok=false;
+    for(var j=0;j<L.length;j++){ if(us.indexOf(L[j])!==-1){ ok=true; break; } }
+    if(!ok) return false;
+  }
   if(!pq.toks.length) return true;
-  var hay=(it.s+' '+it.n+' '+it.t+' '+(it.br||'')).toLowerCase();
-  for(var i=0;i<pq.toks.length;i++){ if(hay.indexOf(pq.toks[i])===-1) return false; }
+  var hay=(it.s+' '+it.n+' '+it.t+' '+(it.br||'')).toLowerCase(), hd=hay.replace(/[^0-9a-zа-я]/g,'');
+  for(var i=0;i<pq.toks.length;i++){ var tk=pq.toks[i]; if(hay.indexOf(tk)===-1 && !(/^\d{3,}$/.test(tk)&&hd.indexOf(tk)!==-1)) return false; }
   return true;
 }
 function sortItems(a){
@@ -817,8 +827,8 @@ function openSale(k){
   $('sMore').innerHTML=moreHtml(it);
 }
 function photoRow(it){
-  return '<div class="phrow"><input type="file" id="sPhIn" accept="image/*" capture="environment" class="hidden">'+
-    (it.ph?'<button class="btn" data-a="phview">📷 Фото</button><button class="btn" data-a="phshoot">Переснять</button>':'<button class="btn" data-a="phshoot">📷 Снять фото</button>')+'</div><div id="sPhImg"></div>';
+  return '<div class="phrow"><input type="file" id="sPhIn" accept="image/*" capture="environment" class="hidden"><input type="file" id="sPhIn2" accept="image/*" class="hidden">'+
+    (it.ph?'<button class="btn" data-a="phview">📷 Фото</button><button class="btn" data-a="phshoot">Переснять</button><button class="btn" data-a="phgal">🖼 Из галереи</button>':'<button class="btn" data-a="phshoot">📷 Снять фото</button><button class="btn" data-a="phgal">🖼 Из галереи</button>')+'</div><div id="sPhImg"></div>';
 }
 function showPhoto(src){ var b=$('sPhImg'); if(b) b.innerHTML='<img class="phimg" alt="Фото шины" src="'+src+'">'; }
 function moreHtml(it){
@@ -966,6 +976,7 @@ $('sheet').addEventListener('click',function(e){
   var pb=t.closest&&t.closest('#sPrices button'); if(pb){ $('sPrice').value=pb.getAttribute('data-p'); S.sale.pay=pb.getAttribute('data-y')||'нал'; S.sale.confirm=false; syncTotal(); renderSaleSheet(); return; }
   var a=t.getAttribute&&t.getAttribute('data-a');
   if(a==='phshoot'){ var pin=$('sPhIn'); if(pin) pin.click(); return; }
+  if(a==='phgal'){ var pin2=$('sPhIn2'); if(pin2) pin2.click(); return; }
   if(a==='phview'){
     t.disabled=true; var old0=t.textContent; t.textContent='Загружаю…';
     run('appPhotoGet',{k:it.k}).then(function(r){ showPhoto(r.data); })
@@ -992,7 +1003,7 @@ $('sheet').addEventListener('click',function(e){
   }
 });
 $('sheet').addEventListener('change',function(e){
-  var t=e.target; if(!t||t.id!=='sPhIn') return;
+  var t=e.target; if(!t||(t.id!=='sPhIn'&&t.id!=='sPhIn2')) return;
   var f=t.files&&t.files[0], it=S.sale&&S.sale.it; if(!f||!it) return;
   var row=$('sPh'); if(row) row.querySelector('.phrow').insertAdjacentHTML('beforeend','<span class="phst">Загружаю…</span>');
   shrinkPhoto(f).then(function(x){
@@ -1174,7 +1185,7 @@ function dayStatsHtml(s){   // как в итоговых строках дня 
     var cost=s.sum-s.margin;
     st={turn:s.sum>0?s.margin/s.sum*100:null, cost:cost>0?s.margin/cost*100:null, unit:s.qty>0?s.margin/s.qty:null};
   }
-  function it(l,v,f){ return v==null?'':'<div class="m secret">'+l+'<b>'+f(v)+'</b></div>'; }
+  function it(l,v,f){ return v==null?'':'<div class="sub secret">'+l+'<b>'+f(v)+'</b></div>'; }
   return it('к обороту',st.turn,pct2)+it('к себестоимости',st.cost,pct2)+it('маржа на 1 шт',st.unit,function(v){ return money(Math.round(v)); });
 }
 // Сводка дня: нал в кассе = нал-продажи + аренда + предоплаты − расходы. Способ оплаты берём из столбца ОПЛАТА; старые строки без него считаем отдельно
