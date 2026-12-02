@@ -13,6 +13,7 @@
 |-------|-----------|-------|-----|
 | `appInit` / `appRefresh` | `date` | `items`, `meta`, `sales`, `role`, `dump` | все |
 | `appGetSales` | `date` | `sales` дня | все |
+| `appDaysSummary` | `to` (дата, по умолчанию сегодня), `n` (1–31, по умолчанию 14) | `days[]`: `date`, `qty`, `sum`, `margin`, `rows[]` (`q`,`pr`,`y`,`ret`,`m`), `exp[]` (`k`,`sum`), `err` при сбое дня; свежие дни первыми | все (продавцу `margin`/`m` обнуляются) |
 | `appAddSale` | `size,name,qty,price,pay,date,reqId` | `row`, индекс | все |
 | `appFinishSale` | `keys,rows,date` | индекс (пересчёт FIFO) | все |
 | `appUndoSale` | `row,date,reqId` | индекс | все |

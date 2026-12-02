@@ -181,6 +181,32 @@ function appGetSales(p) {
   return appGuard_(p, false, () => Object.assign({ ok: true }, appTodayPack_(p && p.date)));
 }
 
+// Показатели по дням: для страницы «Дни». Берём тот же appSalesOfDay_, что и журнал дня, чтобы цифры совпадали.
+// Строки урезаем до полей, нужных для нала (количество, цена, способ оплаты), чтобы ответ был лёгким.
+function appDaysSummary(p) {
+  return appGuard_(p, false, () => {
+    const re = /^\d{4}-\d{2}-\d{2}$/;
+    const to = re.test(p && p.to) ? p.to : appToday_();
+    const n = Math.max(1, Math.min(31, Math.round(Number(p && p.n) || 14)));
+    const tz = getSS_().getSpreadsheetTimeZone();
+    const days = [];
+    const d0 = new Date(to + 'T12:00:00Z');
+    for (let i = 0; i < n; i++) {
+      const d = new Date(d0.getTime() - i * 86400000);
+      const day = d.toISOString().slice(0, 10);
+      let s = null;
+      try { s = appSalesOfDay_(day, tz); } catch (e) { console.error(e); }
+      if (!s) { days.push({ date: day, err: 1, qty: 0, sum: 0, margin: 0, rows: [], exp: [] }); continue; }
+      days.push({
+        date: day, qty: s.qty, sum: s.sum, margin: s.margin, st: s.st || null,
+        rows: (s.rows || []).map(r => ({ q: r.q, pr: r.pr, y: r.y, ret: r.ret ? 1 : 0, m: r.m })),
+        exp: (s.exp || []).map(x => ({ k: x.k, sum: x.sum }))
+      });
+    }
+    return { ok: true, days: days, to: to, n: n };
+  });
+}
+
 function appStats(p) {
   return appGuard_(p, false, email => {
     opsNeedOwner_(email);
