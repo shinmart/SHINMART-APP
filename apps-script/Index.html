@@ -296,7 +296,8 @@ a.sb{display:flex;align-items:center;justify-content:center;text-decoration:none
 .sug .tt{display:inline-block;font-size:10.5px;font-weight:600;border-radius:5px;padding:1px 6px;margin-left:6px;vertical-align:1px;color:#fff}
 .sug .tt.ship{background:var(--ship)} .sug .tt.lip{background:var(--red)}
 .row.ship{box-shadow:inset 4px 0 0 var(--ship)} .row.lip{box-shadow:inset 4px 0 0 var(--red)}
-.allbtn{display:block;width:100%;margin:12px 0 6px;padding:12px;border-radius:12px;background:var(--fill);font-weight:600;font-size:14px;color:var(--ink2)}
+.allbtn{display:flex;align-items:center;justify-content:space-between;width:100%;margin:12px 0 6px;padding:14px 16px;border-radius:12px;background:var(--fill);font-weight:600;font-size:15px;color:var(--ink)}
+.allbtn .chev{width:9px;height:9px;border-right:2px solid var(--ink2);border-bottom:2px solid var(--ink2);transform:rotate(45deg);margin:-4px 4px 0 0;transition:transform .2s}.allbtn .chev.up{transform:rotate(-135deg);margin:4px 4px 0 0}
 .moreb{display:block;width:100%;padding:13px;font-weight:600;font-size:14px;color:var(--ink2);background:var(--bg)}
 /* полоса дней, как в Kaspi Travel */
 .dstrip{display:flex;gap:8px;overflow-x:auto;padding:8px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
@@ -1126,13 +1127,13 @@ function renderHot(){
   var el=$('hot'); if(!el) return;
   if($('sq').value.trim()||!S.items.length){ el.innerHTML=''; return; }
   var a=S.items.filter(function(i){ return i.o>0&&i.s30>0; }).sort(function(x,y){ return y.s30-x.s30; }).slice(0,5);
-  var h=a.length?'<div class="lbl" style="margin:14px 0 6px">Часто продают</div><div class="sug" style="margin-top:0">'+a.map(sugBtn).join('')+'</div>':'';
   var all=sortItems(S.items.filter(function(i){ return i.o>0; }));
-  h+='<button class="allbtn" id="allBtn">'+(allOpen?'Скрыть список':'Все позиции в наличии ('+all.length+')')+'</button>';
+  var h='<button class="allbtn" id="allBtn"><span>Все позиции в наличии ('+all.length+')</span><i class="chev'+(allOpen?' up':'')+'"></i></button>';
   if(allOpen){
     var sh=all.slice(0,allLim);
     h+='<div class="sug" id="allList" style="margin-top:0">'+sh.map(sugBtn).join('')+(all.length>sh.length?'<button class="moreb" data-allmore="1">Показать ещё ('+(all.length-sh.length)+')</button>':'')+'</div>';
   }
+  h+=a.length?'<div class="lbl" style="margin:14px 0 6px">Часто продают</div><div class="sug" style="margin-top:0">'+a.map(sugBtn).join('')+'</div>':'';
   el.innerHTML=h;
 }
 $('hot').addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b) return;
