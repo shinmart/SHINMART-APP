@@ -1152,7 +1152,7 @@ function sellLines(lines,total,com,pay,date){
   var sumTxt=money(total>0?total:lines.reduce(function(t,l){ return t+l.qty*l.price; },0));
   toast('Записываю '+(lines.length>1?lines.length+' поз.':lines[0].qty+' × '+lines[0].it.s),sumTxt,{ms:60000});
   var rid1=rid();
-  obxRun({id:rid1,fn:'appAddSaleBatch',arg:{reqId:rid1,items:lines.map(function(l){ return {size:l.it.s,name:l.it.n,qty:l.qty,price:l.price}; }),total:total,comment:com,pay:pay,date:date},label:lines.length>1?lines.length+' поз. ('+lines[0].it.s+' и др.)':lines[0].qty+' × '+lines[0].it.s,sum:total>0?total:tot0,date:date},{done:function(r){
+  obxRun({id:rid1,fn:'appAddSaleBatch',arg:{reqId:rid1,items:lines.map(function(l){ return {size:l.it.s,name:l.it.n,qty:l.qty,price:l.price}; }),total:total,comment:com,pay:pay,date:date},label:lines.length>1?lines.length+' поз. ('+lines[0].it.s+' и др.)':lines[0].qty+' × '+lines[0].it.s,sum:total>0?total:lines.reduce(function(t,l){ return t+l.qty*l.price; },0),date:date},{done:function(r){
     var rows=r.rows||[];
     pends.forEach(function(x,i){ x.row=rows[i]; x.pr=(r.prices&&r.prices[i])||x.pr; x.u=true; x.pend=0; });
     if(inDay) recalcSales(S.sales);
