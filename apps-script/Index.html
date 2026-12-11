@@ -586,7 +586,7 @@ function run(fn,arg){
 // Продажа сначала сохраняется на телефоне (localStorage), потом уходит в таблицу.
 // Если не получилось (нет сети, таблица занята, сбой Google), пробуем снова и снова, пока не запишется.
 // Дубля не будет: у каждой записи свой reqId, сервер второй раз её не пишет.
-var OBX_KEY='shm_outbox_v1', obx=obxLoad(), obxCb={}, obxBusy=false, obxT=null;
+var OBX_KEY='shm_outbox_v1', obx=obxLoad(), obxCb={}, obxBusy=false, obxCur='', obxT=null;
 function obxLoad(){ try{ var a=JSON.parse(lsGet('shm_outbox_v1')||'[]'); return Array.isArray(a)?a:[]; }catch(e){ return []; } }
 function obxSave(){ lsSet(OBX_KEY,JSON.stringify(obx)); }
 function obxRun(job,cb){
@@ -596,7 +596,9 @@ function obxRun(job,cb){
 function obxKick(){
   clearTimeout(obxT); obxT=null;
   if(obxBusy||!obx.length) return;
-  obxBusy=true; var job=obx[0];
+  var now=Date.now(), job=obx.filter(function(j){ return !j.next||j.next<=now; })[0];
+  if(!job){ var mn=Math.min.apply(null,obx.map(function(j){ return j.next||0; })); obxT=setTimeout(obxKick,Math.max(300,mn-now)); return; }
+  obxBusy=true; obxCur=job.id;
   run(job.fn,job.arg).then(function(r){
     obx=obx.filter(function(j){ return j.id!==job.id; }); obxSave(); obxBusy=false;
     var cb=obxCb[job.id]; delete obxCb[job.id];
@@ -608,13 +610,13 @@ function obxKick(){
   }).catch(function(e){
     obxBusy=false; var first=!job.tries; job.tries=(job.tries||0)+1; job.err=(e&&e.message)||'Нет связи'; obxSave(); renderObx();
     if(first) toast('Нет связи с таблицей','Запись сохранена, пробую снова сама',{err:true,ms:6000});
-    obxT=setTimeout(obxKick,Math.min(20000,1500*job.tries));
+    job.next=Date.now()+Math.min(20000,1500*job.tries); obxSave(); obxKick();
   });
 }
-function obxNow(){ clearTimeout(obxT); obxKick(); }
+function obxNow(){ clearTimeout(obxT); obx.forEach(function(j){ j.next=0; }); obxKick(); }
 function obxDrop(id){
   var job=obx.filter(function(j){ return j.id===id; })[0]; if(!job) return;
-  if(obxBusy&&obx[0]&&obx[0].id===id){ toast('Идёт отправка','Подождите пару секунд и повторите'); return; }
+  if(obxBusy&&obxCur===id){ toast('Идёт отправка','Подождите пару секунд и повторите'); return; }
   ask('Удалить «'+job.label+'»? В таблицу она не попала и пропадёт насовсем.','Удалить').then(function(ok){
     if(!ok) return;
     obx=obx.filter(function(j){ return j.id!==id; }); obxSave();
