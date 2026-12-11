@@ -75,3 +75,4 @@
 
 - Продажа v3 (комплект/расход/правка/группы): сервер — `WebApp.gs` (`appAddSaleBatch`, `appEditSale`, `appAddDayExpense`, `appPlaceSaleRow_`, `appSplitTotal_`); интерфейс — `Index.html` (`renderSales`, `openCart`, `sellLines`, `editDialog`, `expenseDialog`).
 | Поиск размера в любом формате | `Index.html` § `parseQ`, `matches`; тест `tests/search.test.js` |
+| Запись продаж не теряется (повтор при сбое) | docs/business/outbox.md; `Index.html`: `obxRun/obxKick/renderObx`, `doSale`, `sellLines` |
